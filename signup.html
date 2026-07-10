@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account — ShopX</title>
+  <meta name="description" content="Sign up for a ShopX account to start shopping.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ── Auth page wrapper: centers the card vertically ── -->
+<div class="auth-page">
+  <div class="auth-card">
+
+    <!-- Logo / branding -->
+    <div class="auth-logo">
+      <h1>Shop<span>X</span></h1>
+      <p>Create your account</p>
+    </div>
+
+    <!-- Inline alert — hidden by default, shown on error/success -->
+    <div id="alert" class="alert" role="alert"></div>
+
+    <!-- Signup form -->
+    <form id="signup-form" novalidate>
+
+      <div class="form-group">
+        <label class="form-label" for="name">Full Name</label>
+        <input
+          id="name"
+          type="text"
+          class="form-input"
+          placeholder="Jane Doe"
+          required
+          autocomplete="name"
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email Address</label>
+        <input
+          id="email"
+          type="email"
+          class="form-input"
+          placeholder="jane@example.com"
+          required
+          autocomplete="email"
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input
+          id="password"
+          type="password"
+          class="form-input"
+          placeholder="At least 8 characters"
+          required
+          autocomplete="new-password"
+          minlength="8"
+        >
+      </div>
+
+      <button id="submit-btn" type="submit" class="btn btn-primary btn-full btn-lg">
+        Create Account
+      </button>
+
+    </form>
+
+    <!-- Link to login page -->
+    <div class="auth-footer">
+      Already have an account? <a href="login.html">Log in</a>
+    </div>
+
+  </div>
+</div>
+
+<!-- Scripts: api.js must come before auth.js -->
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // Redirect away if already logged in
+  requireGuest();
+
+  const form   = document.getElementById('signup-form');
+  const alert  = document.getElementById('alert');
+  const btn    = document.getElementById('submit-btn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();          // Stop the browser from submitting normally
+    hideAlert(alert);
+
+    const name     = document.getElementById('name').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+
+    // Basic client-side validation
+    if (!name || !email || !password) {
+      showAlert(alert, 'Please fill in all fields.');
+      return;
+    }
+    if (password.length < 8) {
+      showAlert(alert, 'Password must be at least 8 characters.');
+      return;
+    }
+
+    setBtnLoading(btn, 'Creating account...');
+
+    // Call the API
+    const res = await apiSignup(name, email, password);
+
+    resetBtn(btn);
+
+    if (res.ok) {
+      // Signup succeeded — save the email so verify page can pre-fill it
+      localStorage.setItem('pending_email', email);
+      showAlert(alert, 'Account created! Check your email for a verification code.', 'success');
+
+      // Redirect to verify page after a short delay
+      setTimeout(() => {
+        window.location.href = 'verify.html';
+      }, 1800);
+    } else {
+      // Show the error message from the API, or a generic fallback
+      const msg = res.data?.detail || res.data?.message || 'Signup failed. Please try again.';
+      showAlert(alert, msg);
+    }
+  });
+</script>
+
+</body>
+</html>

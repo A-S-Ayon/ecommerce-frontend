@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Product Detail — ShopX</title>
+  <meta name="description" content="View product details, reviews, and add to your cart or wishlist.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* Product detail layout: image on left, info on right */
+    .product-detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-10);
+      align-items: start;
+      margin-bottom: var(--space-12);
+    }
+    @media (max-width: 768px) {
+      .product-detail-grid { grid-template-columns: 1fr; }
+    }
+
+    .product-detail-img {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+    }
+
+    .product-detail-img-placeholder {
+      width: 100%;
+      aspect-ratio: 1;
+      background: linear-gradient(135deg, #1e2132 0%, #252840 100%);
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 6rem;
+      color: var(--text-muted);
+    }
+
+    .product-detail-price {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -1px;
+      margin: var(--space-4) 0;
+    }
+
+    .product-detail-desc {
+      color: var(--text-subtle);
+      line-height: 1.8;
+      font-size: var(--text-base);
+      margin-bottom: var(--space-6);
+    }
+  </style>
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <!-- Back link -->
+    <a href="index.html" class="btn btn-ghost btn-sm mb-6" style="display:inline-flex;">
+      ← Back to Products
+    </a>
+
+    <!-- Loading / error states -->
+    <div id="loading" class="loading-state">
+      <span class="spinner"></span> Loading product...
+    </div>
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <!-- ── Main product detail section ──────────────────────── -->
+    <div id="product-detail" class="hidden">
+
+      <div class="product-detail-grid">
+
+        <!-- Left: Product image -->
+        <div id="product-image-wrapper"></div>
+
+        <!-- Right: Product info -->
+        <div>
+          <div id="product-category" class="product-card-category"></div>
+          <h1 id="product-name" class="page-title" style="font-size: var(--text-3xl);"></h1>
+
+          <!-- Rating summary (loaded separately) -->
+          <div id="rating-summary" class="flex items-center gap-4 mt-2 mb-4" style="flex-wrap:wrap;">
+            <!-- Filled in by loadReviewSummary() -->
+          </div>
+
+          <div id="product-price" class="product-detail-price"></div>
+          <p id="product-stock" class="product-card-stock mb-4"></p>
+          <p id="product-desc" class="product-detail-desc"></p>
+
+          <!-- Quantity + Add to Cart -->
+          <div class="flex items-center gap-4 mb-4" style="flex-wrap:wrap;">
+            <div class="qty-stepper">
+              <button onclick="stepDetailQty(-1)">−</button>
+              <input type="number" id="detail-qty" value="1" min="1" max="999">
+              <button onclick="stepDetailQty(1)">+</button>
+            </div>
+
+            <button id="cart-btn" class="btn btn-primary btn-lg" style="flex:1;" onclick="addToCartDetail()">
+              + Add to Cart
+            </button>
+
+            <button id="wish-btn" class="btn-wishlist" onclick="toggleWishlistDetail()" title="Add to wishlist">
+              ♡
+            </button>
+          </div>
+
+          <div id="action-alert" class="alert"></div>
+        </div>
+
+      </div>
+
+      <!-- ── Reviews section ─────────────────────────────────── -->
+      <div class="divider"></div>
+      <h2 class="section-title">Customer Reviews</h2>
+
+      <!-- Submit a review (only shown when logged in) -->
+      <div id="review-form-wrapper" class="card mb-6 hidden">
+        <h3 style="font-size: var(--text-lg); font-weight:700; margin-bottom: var(--space-4);">
+          Write a Review
+        </h3>
+        <p class="text-muted" style="font-size: var(--text-sm); margin-bottom: var(--space-4);">
+          You can only review products you've purchased.
+        </p>
+
+        <div id="review-alert" class="alert mb-4"></div>
+
+        <form id="review-form" novalidate>
+          <div class="form-group">
+            <label class="form-label">Rating</label>
+            <!-- Stars input: reverse-rendered via CSS trick -->
+            <div class="stars-input">
+              <input type="radio" id="s5" name="rating" value="5"><label for="s5">★</label>
+              <input type="radio" id="s4" name="rating" value="4"><label for="s4">★</label>
+              <input type="radio" id="s3" name="rating" value="3"><label for="s3">★</label>
+              <input type="radio" id="s2" name="rating" value="2"><label for="s2">★</label>
+              <input type="radio" id="s1" name="rating" value="1"><label for="s1">★</label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="review-comment">Comment</label>
+            <textarea id="review-comment" class="form-textarea" placeholder="Share your experience..."></textarea>
+          </div>
+          <button id="review-btn" type="submit" class="btn btn-primary">Submit Review</button>
+        </form>
+      </div>
+
+      <!-- Reviews list -->
+      <div id="reviews-loading" class="loading-state">
+        <span class="spinner"></span> Loading reviews...
+      </div>
+      <div id="reviews-list"></div>
+      <div id="reviews-empty" class="empty-state hidden">
+        <div class="empty-state-icon">💬</div>
+        <h3>No reviews yet</h3>
+        <p>Be the first to review this product.</p>
+      </div>
+
+    </div> <!-- end #product-detail -->
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // Get the product ID from URL: product.html?id=5
+  const params    = new URLSearchParams(window.location.search);
+  const productId = parseInt(params.get('id'));
+  let product     = null;
+  let inWishlist  = false;
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav();
+
+    if (!productId) {
+      document.getElementById('error').textContent = 'No product ID specified.';
+      document.getElementById('error').classList.remove('hidden');
+      document.getElementById('loading').style.display = 'none';
+      return;
+    }
+
+    await Promise.all([loadProduct(), loadReviewSummary(), loadReviews(), loadWishlistState()]);
+  });
+
+  // ── Load the product ─────────────────────────────────────────
+  async function loadProduct() {
+    const res = await apiGetProduct(productId);
+    document.getElementById('loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('error').textContent = 'Product not found.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    product = res.data;
+    document.title = `${product.name} — ShopX`;
+
+    // Fill in fields
+    document.getElementById('product-category').textContent = product.category_name || '';
+    document.getElementById('product-name').textContent     = product.name;
+    document.getElementById('product-price').textContent    = formatCurrency(product.price);
+    document.getElementById('product-desc').textContent     = product.description || '';
+
+    const stock     = product.stock;
+    const stockEl   = document.getElementById('product-stock');
+    const cartBtn   = document.getElementById('cart-btn');
+
+    if (stock <= 0) {
+      stockEl.textContent  = 'Out of stock';
+      stockEl.className    = 'product-card-stock out mb-4';
+      cartBtn.disabled     = true;
+      cartBtn.textContent  = 'Out of Stock';
+    } else if (stock <= 5) {
+      stockEl.textContent  = `⚡ Only ${stock} left!`;
+      stockEl.className    = 'product-card-stock low mb-4';
+    } else {
+      stockEl.textContent  = `${stock} in stock`;
+      stockEl.className    = 'product-card-stock mb-4';
+    }
+
+    // Render image
+    const imgWrapper = document.getElementById('product-image-wrapper');
+    if (product.image_url) {
+      imgWrapper.innerHTML = `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" class="product-detail-img" onerror="this.outerHTML='<div class=\\'product-detail-img-placeholder\\'>🛍️</div>'">`;
+    } else {
+      imgWrapper.innerHTML = `<div class="product-detail-img-placeholder">🛍️</div>`;
+    }
+
+    // Show the review form if logged in
+    if (isLoggedIn()) {
+      document.getElementById('review-form-wrapper').classList.remove('hidden');
+    }
+
+    document.getElementById('product-detail').classList.remove('hidden');
+  }
+
+  // ── Load review summary (avg rating + count) ─────────────────
+  async function loadReviewSummary() {
+    const res = await apiGetReviewSummary(productId);
+    const el  = document.getElementById('rating-summary');
+    if (res.ok && res.data) {
+      const { avg_rating, review_count } = res.data;
+      el.innerHTML = `
+        ${renderStars(avg_rating)}
+        <span style="font-weight:700; color:var(--text);">${Number(avg_rating).toFixed(1)}</span>
+        <span class="text-muted" style="font-size:var(--text-sm);">(${review_count} review${review_count !== 1 ? 's' : ''})</span>
+      `;
+    }
+  }
+
+  // ── Load all reviews ─────────────────────────────────────────
+  async function loadReviews() {
+    const res = await apiGetReviews(productId);
+    document.getElementById('reviews-loading').style.display = 'none';
+
+    if (!res.ok || !res.data?.length) {
+      document.getElementById('reviews-empty').classList.remove('hidden');
+      return;
+    }
+
+    document.getElementById('reviews-list').innerHTML = res.data.map(r => `
+      <div class="review-card">
+        <div class="review-card-header">
+          <div>
+            <span class="review-author">${escapeHtml(r.user_name || 'Anonymous')}</span>
+            <div>${renderStars(r.rating)}</div>
+          </div>
+          <span class="review-date">${formatDate(r.created_at)}</span>
+        </div>
+        <p style="color:var(--text-subtle); font-size:var(--text-sm);">${escapeHtml(r.comment || '')}</p>
+      </div>
+    `).join('');
+  }
+
+  // ── Check if product is already in wishlist ───────────────────
+  async function loadWishlistState() {
+    if (!isLoggedIn()) return;
+    const res = await apiGetWishlist();
+    if (res.ok && res.data) {
+      inWishlist = res.data.some(item => item.product_id === productId);
+      updateWishBtn();
+    }
+  }
+
+  function updateWishBtn() {
+    const btn = document.getElementById('wish-btn');
+    if (inWishlist) {
+      btn.classList.add('active');
+      btn.innerHTML = '♥';
+      btn.title = 'Remove from wishlist';
+    } else {
+      btn.classList.remove('active');
+      btn.innerHTML = '♡';
+      btn.title = 'Add to wishlist';
+    }
+  }
+
+  // ── Quantity stepper ──────────────────────────────────────────
+  function stepDetailQty(delta) {
+    const input = document.getElementById('detail-qty');
+    const newVal = Math.max(1, parseInt(input.value || 1) + delta);
+    input.value = newVal;
+  }
+
+  // ── Add to cart ───────────────────────────────────────────────
+  async function addToCartDetail() {
+    if (!isLoggedIn()) { window.location.href = 'login.html'; return; }
+
+    const qty    = parseInt(document.getElementById('detail-qty').value) || 1;
+    const btn    = document.getElementById('cart-btn');
+    const alertEl = document.getElementById('action-alert');
+
+    setBtnLoading(btn, 'Adding...');
+    const res = await apiAddToCart(productId, qty);
+    resetBtn(btn);
+
+    if (res.ok) {
+      showAlert(alertEl, `Added ${qty} item(s) to cart!`, 'success');
+    } else {
+      const msg = res.data?.detail || 'Could not add to cart.';
+      showAlert(alertEl, msg, 'error');
+    }
+  }
+
+  // ── Toggle wishlist ───────────────────────────────────────────
+  async function toggleWishlistDetail() {
+    if (!isLoggedIn()) { window.location.href = 'login.html'; return; }
+
+    if (inWishlist) {
+      const res = await apiRemoveFromWishlist(productId);
+      if (res.ok) { inWishlist = false; updateWishBtn(); showToast('Removed from wishlist', 'info'); }
+    } else {
+      const res = await apiAddToWishlist(productId);
+      if (res.ok) { inWishlist = true; updateWishBtn(); showToast('Added to wishlist!', 'success'); }
+    }
+  }
+
+  // ── Submit review ─────────────────────────────────────────────
+  document.getElementById('review-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const ratingInput = document.querySelector('input[name="rating"]:checked');
+    const comment     = document.getElementById('review-comment').value.trim();
+    const alertEl     = document.getElementById('review-alert');
+    const btn         = document.getElementById('review-btn');
+
+    hideAlert(alertEl);
+
+    if (!ratingInput) {
+      showAlert(alertEl, 'Please select a star rating.');
+      return;
+    }
+
+    setBtnLoading(btn, 'Submitting...');
+    const res = await apiPostReview(productId, parseInt(ratingInput.value), comment);
+    resetBtn(btn);
+
+    if (res.ok) {
+      showAlert(alertEl, 'Review submitted! Thank you.', 'success');
+      document.getElementById('review-form').reset();
+      // Reload reviews + summary
+      document.getElementById('reviews-list').innerHTML = '';
+      document.getElementById('reviews-loading').style.display = 'flex';
+      await Promise.all([loadReviewSummary(), loadReviews()]);
+    } else {
+      const msg = res.data?.detail || 'Could not submit review.';
+      showAlert(alertEl, msg);
+    }
+  });
+</script>
+
+</body>
+</html>

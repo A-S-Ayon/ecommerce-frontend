@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout — ShopX</title>
+  <meta name="description" content="Select your shipping address and place your order.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">Checkout</h1>
+      <p class="page-subtitle">Review your order and select a delivery address.</p>
+    </div>
+
+    <div id="loading" class="loading-state"><span class="spinner"></span> Loading...</div>
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <!-- Two-column checkout layout -->
+    <div id="checkout-content" class="hidden" style="display:grid; grid-template-columns: 1fr 360px; gap: var(--space-8); align-items:start;">
+
+      <!-- Left: Address selection + add new address -->
+      <div>
+
+        <h2 class="section-title" style="font-size: var(--text-xl);">Shipping Address</h2>
+
+        <div id="checkout-alert" class="alert mb-4"></div>
+
+        <!-- Address cards — selected one gets a blue border -->
+        <div id="address-list" class="flex flex-col gap-4 mb-6">
+          <!-- Injected by loadAddresses() -->
+        </div>
+
+        <!-- Button to show the "Add new address" form -->
+        <button class="btn btn-secondary btn-full mb-6" onclick="toggleAddressForm()">
+          + Add New Address
+        </button>
+
+        <!-- Add address form (hidden by default) -->
+        <div id="add-address-form" class="card hidden">
+          <h3 style="font-size:var(--text-lg); font-weight:700; margin-bottom:var(--space-6);">New Address</h3>
+          <div id="addr-alert" class="alert mb-4"></div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="addr-label">Label</label>
+              <input id="addr-label" type="text" class="form-input" placeholder="e.g. Home, Office">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="addr-name">Recipient Name</label>
+              <input id="addr-name" type="text" class="form-input" placeholder="Full name">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="addr-phone">Phone</label>
+            <input id="addr-phone" type="tel" class="form-input" placeholder="+1 555 000 0000">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="addr-line1">Address Line 1</label>
+            <input id="addr-line1" type="text" class="form-input" placeholder="Street address">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="addr-line2">Address Line 2 <span class="text-muted">(optional)</span></label>
+            <input id="addr-line2" type="text" class="form-input" placeholder="Apt, suite, etc.">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="addr-city">City</label>
+              <input id="addr-city" type="text" class="form-input">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="addr-state">State</label>
+              <input id="addr-state" type="text" class="form-input">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="addr-zip">Postal Code</label>
+              <input id="addr-zip" type="text" class="form-input">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="addr-country">Country</label>
+              <input id="addr-country" type="text" class="form-input" value="US">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label style="display:flex; align-items:center; gap:var(--space-2); cursor:pointer; font-size:var(--text-sm);">
+              <input type="checkbox" id="addr-default" style="width:16px; height:16px;">
+              Set as default address
+            </label>
+          </div>
+
+          <div class="flex gap-4">
+            <button id="save-addr-btn" class="btn btn-primary" onclick="saveAddress()">Save Address</button>
+            <button class="btn btn-ghost" onclick="toggleAddressForm()">Cancel</button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right: order summary + place order -->
+      <div>
+        <div class="summary-box">
+          <h2 style="font-size:var(--text-xl); font-weight:700; margin-bottom:var(--space-4);">Order Summary</h2>
+
+          <!-- Cart items -->
+          <div id="checkout-summary-items"></div>
+
+          <!-- Wallet balance -->
+          <div class="summary-row">
+            <span>Wallet Balance</span>
+            <span id="wallet-balance" class="text-success font-bold">Loading...</span>
+          </div>
+
+          <!-- Grand total -->
+          <div class="summary-row summary-total">
+            <span>Total</span>
+            <span id="checkout-total" class="text-accent"></span>
+          </div>
+
+          <!-- Warning if balance < total -->
+          <div id="balance-warning" class="alert alert-warning hidden" style="margin-top: var(--space-4);">
+            ⚠️ Insufficient wallet balance. Please top up your wallet first.
+          </div>
+
+          <div id="order-alert" class="alert mt-4"></div>
+
+          <button id="place-order-btn" class="btn btn-primary btn-full btn-lg mt-4" onclick="placeOrder()">
+            Place Order
+          </button>
+
+          <a href="cart.html" class="btn btn-ghost btn-full mt-2">← Edit Cart</a>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  requireAuth();
+
+  let selectedAddressId = null;
+  let addresses         = [];
+  let cartTotal         = 0;
+  let walletBalance     = 0;
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('checkout');
+    // Load everything concurrently
+    const [cartRes, addrRes, walletRes] = await Promise.all([
+      apiGetCart(),
+      apiGetAddresses(),
+      apiGetWallet(),
+    ]);
+
+    document.getElementById('loading').style.display = 'none';
+
+    // Handle cart
+    if (!cartRes.ok || !cartRes.data?.length) {
+      document.getElementById('error').textContent = 'Your cart is empty. Add items before checking out.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    const cartItems = cartRes.data;
+    cartTotal       = cartItems.reduce((sum, i) => sum + i.line_total, 0);
+    document.getElementById('checkout-total').textContent = formatCurrency(cartTotal);
+    document.getElementById('checkout-summary-items').innerHTML = cartItems.map(i => `
+      <div class="summary-row">
+        <span>${escapeHtml(i.name)} × ${i.quantity}</span>
+        <span>${formatCurrency(i.line_total)}</span>
+      </div>
+    `).join('');
+
+    // Handle wallet
+    if (walletRes.ok && walletRes.data) {
+      walletBalance = walletRes.data.balance;
+      document.getElementById('wallet-balance').textContent = formatCurrency(walletBalance);
+      if (walletBalance < cartTotal) {
+        document.getElementById('balance-warning').classList.remove('hidden');
+        document.getElementById('place-order-btn').disabled = true;
+      }
+    }
+
+    // Handle addresses
+    if (addrRes.ok) {
+      addresses = addrRes.data || [];
+      renderAddresses();
+      // Auto-select the default address
+      const def = addresses.find(a => a.is_default);
+      if (def) selectAddress(def.id);
+    }
+
+    document.getElementById('checkout-content').style.display = 'grid';
+    document.getElementById('checkout-content').classList.remove('hidden');
+  });
+
+  // ── Render address cards ──────────────────────────────────────
+  function renderAddresses() {
+    const container = document.getElementById('address-list');
+    if (!addresses.length) {
+      container.innerHTML = `<p class="text-muted" style="font-size:var(--text-sm);">No saved addresses. Add one below.</p>`;
+      return;
+    }
+
+    container.innerHTML = addresses.map(a => `
+      <div
+        class="address-card ${a.id === selectedAddressId ? 'selected' : ''}"
+        id="addr-card-${a.id}"
+        onclick="selectAddress(${a.id})"
+      >
+        ${a.is_default ? '<span class="address-default-badge">Default</span>' : ''}
+        <div style="font-weight:700; color:var(--text);">${escapeHtml(a.label || 'Address')}</div>
+        <div style="font-size:var(--text-sm); color:var(--text-subtle); margin-top: var(--space-2);">
+          ${escapeHtml(a.recipient_name)}<br>
+          ${escapeHtml(a.address_line1)}${a.address_line2 ? ', ' + escapeHtml(a.address_line2) : ''}<br>
+          ${escapeHtml(a.city)}, ${escapeHtml(a.state)} ${escapeHtml(a.postal_code)}<br>
+          ${escapeHtml(a.country)}
+        </div>
+        <div style="font-size:var(--text-sm); color:var(--text-muted); margin-top:var(--space-2);">📞 ${escapeHtml(a.phone)}</div>
+      </div>
+    `).join('');
+  }
+
+  // ── Select an address ─────────────────────────────────────────
+  function selectAddress(id) {
+    selectedAddressId = id;
+    // Update all card borders
+    addresses.forEach(a => {
+      const card = document.getElementById(`addr-card-${a.id}`);
+      if (card) card.classList.toggle('selected', a.id === id);
+    });
+  }
+
+  // ── Toggle the add-address form ───────────────────────────────
+  function toggleAddressForm() {
+    const form = document.getElementById('add-address-form');
+    form.classList.toggle('hidden');
+  }
+
+  // ── Save a new address ────────────────────────────────────────
+  async function saveAddress() {
+    const alertEl = document.getElementById('addr-alert');
+    hideAlert(alertEl);
+
+    const data = {
+      label:          document.getElementById('addr-label').value.trim(),
+      recipient_name: document.getElementById('addr-name').value.trim(),
+      phone:          document.getElementById('addr-phone').value.trim(),
+      address_line1:  document.getElementById('addr-line1').value.trim(),
+      address_line2:  document.getElementById('addr-line2').value.trim(),
+      city:           document.getElementById('addr-city').value.trim(),
+      state:          document.getElementById('addr-state').value.trim(),
+      postal_code:    document.getElementById('addr-zip').value.trim(),
+      country:        document.getElementById('addr-country').value.trim() || 'US',
+      is_default:     document.getElementById('addr-default').checked,
+    };
+
+    if (!data.recipient_name || !data.address_line1 || !data.city || !data.postal_code) {
+      showAlert(alertEl, 'Please fill in the required fields (name, address, city, postal code).');
+      return;
+    }
+
+    const btn = document.getElementById('save-addr-btn');
+    setBtnLoading(btn, 'Saving...');
+    const res = await apiCreateAddress(data);
+    resetBtn(btn);
+
+    if (res.ok) {
+      addresses.push(res.data);
+      selectAddress(res.data.id);
+      renderAddresses();
+      toggleAddressForm();
+      showToast('Address saved!', 'success');
+    } else {
+      const msg = res.data?.detail || 'Could not save address.';
+      showAlert(alertEl, msg);
+    }
+  }
+
+  // ── Place the order ───────────────────────────────────────────
+  async function placeOrder() {
+    const alertEl = document.getElementById('order-alert');
+    hideAlert(alertEl);
+
+    if (!selectedAddressId) {
+      showAlert(alertEl, 'Please select a delivery address.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('place-order-btn');
+    setBtnLoading(btn, 'Placing order...');
+
+    const res = await apiCheckout(selectedAddressId);
+
+    resetBtn(btn);
+
+    if (res.ok && res.data) {
+      // Go to order confirmation / orders page
+      showToast('Order placed successfully! 🎉', 'success');
+      setTimeout(() => {
+        window.location.href = `orders.html?new=${res.data.id}`;
+      }, 1200);
+    } else {
+      // Show the specific error from the backend
+      const msg = res.data?.detail || res.data?.message || 'Checkout failed. Please try again.';
+      showAlert(alertEl, msg);
+    }
+  }
+</script>
+
+<style>
+  @media (max-width: 768px) {
+    #checkout-content { grid-template-columns: 1fr !important; }
+  }
+</style>
+
+</body>
+</html>

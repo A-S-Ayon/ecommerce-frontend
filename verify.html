@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Email — ShopX</title>
+  <meta name="description" content="Enter your email verification code to activate your ShopX account.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* Larger code input */
+    #code {
+      letter-spacing: 0.4em;
+      font-size: 1.6rem;
+      font-weight: 700;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div class="auth-page">
+  <div class="auth-card">
+
+    <div class="auth-logo">
+      <h1>Shop<span>X</span></h1>
+      <p>Verify your email</p>
+    </div>
+
+    <!-- Instruction text -->
+    <p class="auth-subtitle text-center">
+      We sent a 6-digit code to <strong id="email-display">your email</strong>.
+      Enter it below to activate your account.
+    </p>
+
+    <div id="alert" class="alert" role="alert"></div>
+
+    <!-- Verification form -->
+    <form id="verify-form" novalidate>
+
+      <!-- Hidden email field (pre-filled from localStorage) -->
+      <div class="form-group">
+        <label class="form-label" for="email">Email</label>
+        <input id="email" type="email" class="form-input" placeholder="your@email.com" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="code">Verification Code</label>
+        <input
+          id="code"
+          type="text"
+          class="form-input"
+          placeholder="000000"
+          maxlength="6"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          required
+          autocomplete="one-time-code"
+        >
+      </div>
+
+      <button id="verify-btn" type="submit" class="btn btn-primary btn-full btn-lg">
+        Verify & Log In
+      </button>
+
+    </form>
+
+    <!-- Resend code section -->
+    <div class="divider"></div>
+    <p class="text-center text-muted" style="font-size: var(--text-sm)">
+      Didn't receive the code?
+    </p>
+    <button id="resend-btn" class="btn btn-ghost btn-full mt-2" onclick="resendCode()">
+      Resend Code
+    </button>
+
+    <div class="auth-footer">
+      <a href="login.html">← Back to login</a>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // Redirect if already logged in
+  requireGuest();
+
+  const alertEl = document.getElementById('alert');
+  const emailEl = document.getElementById('email');
+
+  // Pre-fill email from localStorage if signup just happened
+  const pendingEmail = localStorage.getItem('pending_email') || '';
+  if (pendingEmail) {
+    emailEl.value = pendingEmail;
+    document.getElementById('email-display').textContent = pendingEmail;
+  }
+
+  // ── Handle verification ──────────────────────────────────────
+  document.getElementById('verify-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert(alertEl);
+
+    const email = emailEl.value.trim();
+    const code  = document.getElementById('code').value.trim();
+
+    if (!email || !code) {
+      showAlert(alertEl, 'Please enter your email and the 6-digit code.');
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      showAlert(alertEl, 'The code must be exactly 6 digits.');
+      return;
+    }
+
+    const btn = document.getElementById('verify-btn');
+    setBtnLoading(btn, 'Verifying...');
+
+    const res = await apiVerifyEmail(email, code);
+
+    resetBtn(btn);
+
+    if (res.ok && res.data?.access_token) {
+      // Store the JWT
+      setToken(res.data.access_token);
+      // Clear the pending email
+      localStorage.removeItem('pending_email');
+
+      // Fetch and cache the user's role
+      await fetchAndStoreUserInfo();
+
+      showAlert(alertEl, 'Email verified! Redirecting...', 'success');
+      setTimeout(() => { window.location.href = 'index.html'; }, 1200);
+    } else {
+      const msg = res.data?.detail || res.data?.message || 'Verification failed. Check your code and try again.';
+      showAlert(alertEl, msg);
+    }
+  });
+
+  // ── Resend code ──────────────────────────────────────────────
+  async function resendCode() {
+    const email = emailEl.value.trim();
+    if (!email) {
+      showAlert(alertEl, 'Please enter your email address first.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('resend-btn');
+    setBtnLoading(btn, 'Sending...');
+
+    const res = await apiResendCode(email);
+
+    resetBtn(btn);
+
+    if (res.ok) {
+      showAlert(alertEl, 'A new code has been sent to your email.', 'success');
+    } else {
+      const msg = res.data?.detail || 'Could not resend code. Please try again.';
+      showAlert(alertEl, msg);
+    }
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel — ShopX</title>
+  <meta name="description" content="Admin dashboard: manage products, orders, and wallet credits.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">⚙️ Admin Panel</h1>
+      <p class="page-subtitle">Manage your store: products, orders, and customer wallets.</p>
+    </div>
+
+    <!-- Tab navigation -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('products')">📦 Products</button>
+      <button class="tab-btn" onclick="switchTab('orders')">🛒 Orders</button>
+      <button class="tab-btn" onclick="switchTab('wallet')">💰 Wallet Credits</button>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB 1: Products
+         ═══════════════════════════════════════════════════════ -->
+    <div id="tab-products" class="tab-panel active">
+
+      <div class="admin-section-header">
+        <h2 class="section-title" style="margin:0;">Product Management</h2>
+        <button class="btn btn-primary" onclick="openModal('product-modal'); setProductModalMode('create')">
+          + New Product
+        </button>
+      </div>
+
+      <div id="products-loading" class="loading-state"><span class="spinner"></span> Loading products...</div>
+      <div id="products-error" class="alert alert-error hidden"></div>
+
+      <div class="table-wrapper hidden" id="products-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th style="text-align:right;">Price</th>
+              <th style="text-align:center;">Stock</th>
+              <th style="text-align:center;">Status</th>
+              <th style="text-align:center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="products-tbody"></tbody>
+        </table>
+      </div>
+
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB 2: Orders
+         ═══════════════════════════════════════════════════════ -->
+    <div id="tab-orders" class="tab-panel">
+
+      <div class="admin-section-header">
+        <h2 class="section-title" style="margin:0;">All Orders</h2>
+        <div class="flex items-center gap-4">
+          <label class="form-label" for="order-status-filter" style="margin:0;">Filter:</label>
+          <select id="order-status-filter" class="form-select" style="width:auto;" onchange="loadAllOrders()">
+            <option value="">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="processing">Processing</option>
+            <option value="shipped">Shipped</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="orders-loading" class="loading-state hidden"><span class="spinner"></span> Loading orders...</div>
+      <div id="orders-error" class="alert alert-error hidden"></div>
+
+      <div class="table-wrapper hidden" id="orders-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>Email</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:center;">Status</th>
+              <th style="text-align:center;">Date</th>
+            </tr>
+          </thead>
+          <tbody id="orders-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="orders-empty" class="empty-state hidden">
+        <div class="empty-state-icon">📋</div>
+        <h3>No orders found</h3>
+        <p>Orders will appear here once customers start purchasing.</p>
+      </div>
+
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         TAB 3: Wallet Credits
+         ═══════════════════════════════════════════════════════ -->
+    <div id="tab-wallet" class="tab-panel">
+
+      <div class="admin-section-header">
+        <h2 class="section-title" style="margin:0;">Wallet Credit</h2>
+      </div>
+
+      <div class="card" style="max-width: 500px;">
+        <p class="text-muted mb-6" style="font-size:var(--text-sm);">
+          Credit a customer's wallet balance for testing or demo purposes.
+          Enter the customer's User ID and the amount to add.
+        </p>
+
+        <div id="credit-alert" class="alert mb-4"></div>
+
+        <div class="form-group">
+          <label class="form-label" for="credit-user-id">Customer User ID</label>
+          <input id="credit-user-id" type="number" class="form-input" placeholder="e.g. 42" min="1">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="credit-amount">Amount ($)</label>
+          <input id="credit-amount" type="number" class="form-input" placeholder="e.g. 100.00" min="0.01" step="0.01">
+        </div>
+
+        <button id="credit-btn" class="btn btn-success" onclick="creditWallet()">
+          💰 Credit Wallet
+        </button>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     PRODUCT CREATE / EDIT MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div id="product-modal" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="product-modal-title">New Product</h2>
+      <button class="modal-close" onclick="closeModal('product-modal')">✕</button>
+    </div>
+
+    <div id="product-modal-alert" class="alert mb-4"></div>
+
+    <form id="product-form" novalidate>
+      <!-- Hidden ID field — used when editing an existing product -->
+      <input type="hidden" id="edit-product-id">
+
+      <div class="form-group">
+        <label class="form-label" for="p-name">Product Name *</label>
+        <input id="p-name" type="text" class="form-input" placeholder="e.g. Wireless Headphones" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="p-category">Category *</label>
+        <select id="p-category" class="form-select" required>
+          <option value="">Select a category</option>
+          <!-- Filled by loadCategories() -->
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="p-price">Price ($) *</label>
+        <input id="p-price" type="number" class="form-input" placeholder="29.99" min="0" step="0.01" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="p-image">Image URL</label>
+        <input id="p-image" type="url" class="form-input" placeholder="https://...">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="p-desc">Description</label>
+        <textarea id="p-desc" class="form-textarea" placeholder="Product description..."></textarea>
+      </div>
+
+      <!-- Only shown in edit mode -->
+      <div id="p-active-wrapper" class="form-group hidden">
+        <label style="display:flex; align-items:center; gap:var(--space-2); cursor:pointer; font-size:var(--text-sm);">
+          <input type="checkbox" id="p-active" style="width:16px; height:16px;" checked>
+          Product is active (visible to customers)
+        </label>
+      </div>
+
+      <div class="flex gap-4">
+        <button id="product-save-btn" type="submit" class="btn btn-primary">Save Product</button>
+        <button type="button" class="btn btn-ghost" onclick="closeModal('product-modal')">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     UPDATE STOCK MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div id="stock-modal" class="modal-overlay">
+  <div class="modal" style="max-width: 380px;">
+    <div class="modal-header">
+      <h2 class="modal-title" id="stock-modal-title">Update Stock</h2>
+      <button class="modal-close" onclick="closeModal('stock-modal')">✕</button>
+    </div>
+
+    <div id="stock-alert" class="alert mb-4"></div>
+
+    <input type="hidden" id="stock-product-id">
+
+    <div class="form-group">
+      <label class="form-label" for="stock-qty">New Stock Quantity</label>
+      <input id="stock-qty" type="number" class="form-input" min="0" placeholder="Enter quantity">
+    </div>
+
+    <div class="flex gap-4">
+      <button id="stock-save-btn" class="btn btn-primary" onclick="saveStock()">Update Stock</button>
+      <button class="btn btn-ghost" onclick="closeModal('stock-modal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // Admin-only page — redirect if not an admin
+  requireAuth();
+  // requireAdmin() will redirect non-admins once role is confirmed
+  // We call it after a short delay to allow role to load from localStorage
+  if (localStorage.getItem('role_id') && localStorage.getItem('role_id') !== '1') {
+    window.location.href = 'index.html';
+  }
+
+  let categories = [];
+  let allProducts = [];
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('admin');
+    await loadCategories();
+    await loadProducts();
+    // Orders tab loads on demand (switchTab)
+  });
+
+  // ── Tab switching ─────────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+      const names = ['products', 'orders', 'wallet'];
+      btn.classList.toggle('active', names[i] === name);
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById(`tab-${name}`).classList.add('active');
+
+    // Lazy-load orders when the tab is opened
+    if (name === 'orders') loadAllOrders();
+  }
+
+  // ── Load categories ───────────────────────────────────────────
+  async function loadCategories() {
+    const res = await apiGetCategories();
+    if (!res.ok) return;
+    categories = res.data || [];
+
+    const select = document.getElementById('p-category');
+    categories.forEach(cat => {
+      const opt = document.createElement('option');
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      select.appendChild(opt);
+    });
+  }
+
+  // ── Load products table ───────────────────────────────────────
+  async function loadProducts() {
+    document.getElementById('products-loading').style.display = 'flex';
+    document.getElementById('products-table-wrapper').classList.add('hidden');
+
+    const res = await apiGetProducts();
+    document.getElementById('products-loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('products-error').textContent = 'Failed to load products.';
+      document.getElementById('products-error').classList.remove('hidden');
+      return;
+    }
+
+    allProducts = res.data || [];
+    renderProductsTable(allProducts);
+  }
+
+  function renderProductsTable(products) {
+    document.getElementById('products-tbody').innerHTML = products.map(p => `
+      <tr id="prow-${p.id}">
+        <td class="text-muted">${p.id}</td>
+        <td style="font-weight:600;">${escapeHtml(p.name)}</td>
+        <td>${escapeHtml(p.category_name || '')}</td>
+        <td style="text-align:right; font-weight:700; color:var(--accent);">${formatCurrency(p.price)}</td>
+        <td style="text-align:center;">
+          <span style="font-weight:${p.stock <= 5 ? '700' : '400'}; color:${p.stock <= 0 ? 'var(--danger)' : p.stock <= 5 ? 'var(--warning)' : 'var(--text)'};">
+            ${p.stock}
+          </span>
+        </td>
+        <td style="text-align:center;">
+          <span class="badge ${p.is_active !== false ? 'badge-success' : 'badge-muted'}">
+            ${p.is_active !== false ? 'Active' : 'Inactive'}
+          </span>
+        </td>
+        <td style="text-align:center;">
+          <div class="flex justify-center gap-2">
+            <button class="btn btn-ghost btn-sm" onclick="openEditProduct(${p.id})" title="Edit product">✏️</button>
+            <button class="btn btn-ghost btn-sm" onclick="openStockModal(${p.id}, ${p.stock})" title="Update stock">📦</button>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+
+    document.getElementById('products-table-wrapper').classList.remove('hidden');
+  }
+
+  // ── Product modal: create mode ────────────────────────────────
+  function setProductModalMode(mode) {
+    const isEdit = mode === 'edit';
+    document.getElementById('product-modal-title').textContent = isEdit ? 'Edit Product' : 'New Product';
+    document.getElementById('p-active-wrapper').classList.toggle('hidden', !isEdit);
+    document.getElementById('product-save-btn').textContent = isEdit ? 'Save Changes' : 'Create Product';
+
+    if (!isEdit) {
+      // Clear the form for "create" mode
+      document.getElementById('edit-product-id').value = '';
+      document.getElementById('product-form').reset();
+      hideAlert(document.getElementById('product-modal-alert'));
+    }
+  }
+
+  // ── Open edit product modal ───────────────────────────────────
+  function openEditProduct(productId) {
+    const p = allProducts.find(x => x.id === productId);
+    if (!p) return;
+
+    setProductModalMode('edit');
+    document.getElementById('edit-product-id').value = p.id;
+    document.getElementById('p-name').value           = p.name;
+    document.getElementById('p-category').value       = p.category_id;
+    document.getElementById('p-price').value          = p.price;
+    document.getElementById('p-image').value          = p.image_url || '';
+    document.getElementById('p-desc').value           = p.description || '';
+    document.getElementById('p-active').checked       = p.is_active !== false;
+
+    openModal('product-modal');
+  }
+
+  // ── Handle product form submit (create OR edit) ───────────────
+  document.getElementById('product-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const alertEl = document.getElementById('product-modal-alert');
+    hideAlert(alertEl);
+
+    const editId = document.getElementById('edit-product-id').value;
+    const isEdit = !!editId;
+
+    const data = {
+      name:        document.getElementById('p-name').value.trim(),
+      category_id: parseInt(document.getElementById('p-category').value),
+      price:       parseFloat(document.getElementById('p-price').value),
+      image_url:   document.getElementById('p-image').value.trim() || null,
+      description: document.getElementById('p-desc').value.trim(),
+    };
+
+    if (isEdit) {
+      data.is_active = document.getElementById('p-active').checked;
+    }
+
+    if (!data.name || !data.category_id || isNaN(data.price)) {
+      showAlert(alertEl, 'Name, category, and price are required.');
+      return;
+    }
+
+    const btn = document.getElementById('product-save-btn');
+    setBtnLoading(btn, 'Saving...');
+
+    const res = isEdit
+      ? await apiUpdateProduct(parseInt(editId), data)
+      : await apiCreateProduct(data);
+
+    resetBtn(btn);
+
+    if (res.ok) {
+      closeModal('product-modal');
+      showToast(isEdit ? 'Product updated!' : 'Product created!', 'success');
+      await loadProducts(); // Reload the table
+    } else {
+      const msg = res.data?.detail || 'Failed to save product.';
+      showAlert(alertEl, msg);
+    }
+  });
+
+  // ── Stock modal ───────────────────────────────────────────────
+  function openStockModal(productId, currentStock) {
+    document.getElementById('stock-product-id').value = productId;
+    document.getElementById('stock-qty').value        = currentStock;
+    const p = allProducts.find(x => x.id === productId);
+    document.getElementById('stock-modal-title').textContent = `Update Stock — ${p ? p.name : ''}`;
+    hideAlert(document.getElementById('stock-alert'));
+    openModal('stock-modal');
+  }
+
+  async function saveStock() {
+    const alertEl   = document.getElementById('stock-alert');
+    const productId = parseInt(document.getElementById('stock-product-id').value);
+    const qty       = parseInt(document.getElementById('stock-qty').value);
+
+    hideAlert(alertEl);
+
+    if (isNaN(qty) || qty < 0) {
+      showAlert(alertEl, 'Please enter a valid quantity (0 or more).');
+      return;
+    }
+
+    const btn = document.getElementById('stock-save-btn');
+    setBtnLoading(btn, 'Updating...');
+    const res = await apiUpdateStock(productId, qty);
+    resetBtn(btn);
+
+    if (res.ok) {
+      closeModal('stock-modal');
+      showToast('Stock updated!', 'success');
+      await loadProducts();
+    } else {
+      const msg = res.data?.detail || 'Failed to update stock.';
+      showAlert(alertEl, msg);
+    }
+  }
+
+  // ── Load all orders (admin) ───────────────────────────────────
+  async function loadAllOrders() {
+    const status = document.getElementById('order-status-filter').value;
+
+    document.getElementById('orders-loading').classList.remove('hidden');
+    document.getElementById('orders-loading').style.display = 'flex';
+    document.getElementById('orders-table-wrapper').classList.add('hidden');
+    document.getElementById('orders-empty').classList.add('hidden');
+    document.getElementById('orders-error').classList.add('hidden');
+
+    const res = await apiGetAllOrders(status || null);
+
+    document.getElementById('orders-loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('orders-error').textContent = 'Failed to load orders.';
+      document.getElementById('orders-error').classList.remove('hidden');
+      return;
+    }
+
+    const orders = res.data || [];
+
+    if (!orders.length) {
+      document.getElementById('orders-empty').classList.remove('hidden');
+      return;
+    }
+
+    // Sort newest first
+    orders.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    document.getElementById('orders-tbody').innerHTML = orders.map(o => `
+      <tr>
+        <td style="font-weight:700;">#${o.id}</td>
+        <td>${escapeHtml(o.customer_name || '—')}</td>
+        <td class="text-muted" style="font-size:var(--text-sm);">${escapeHtml(o.email || '—')}</td>
+        <td style="text-align:right; font-weight:700; color:var(--accent);">${formatCurrency(o.total_amount)}</td>
+        <td style="text-align:center;">${statusBadge(o.status)}</td>
+        <td style="text-align:center;" class="text-muted">${formatDate(o.created_at)}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('orders-table-wrapper').classList.remove('hidden');
+  }
+
+  // ── Credit wallet ─────────────────────────────────────────────
+  async function creditWallet() {
+    const alertEl = document.getElementById('credit-alert');
+    hideAlert(alertEl);
+
+    const userId = parseInt(document.getElementById('credit-user-id').value);
+    const amount = parseFloat(document.getElementById('credit-amount').value);
+
+    if (!userId || isNaN(amount) || amount <= 0) {
+      showAlert(alertEl, 'Please enter a valid User ID and amount greater than 0.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('credit-btn');
+    setBtnLoading(btn, 'Processing...');
+    const res = await apiCreditWallet(userId, amount);
+    resetBtn(btn);
+
+    if (res.ok) {
+      showAlert(alertEl, `Successfully credited ${formatCurrency(amount)} to User #${userId}.`, 'success');
+      document.getElementById('credit-user-id').value = '';
+      document.getElementById('credit-amount').value  = '';
+    } else {
+      const msg = res.data?.detail || 'Failed to credit wallet.';
+      showAlert(alertEl, msg);
+    }
+  }
+</script>
+
+</body>
+</html>

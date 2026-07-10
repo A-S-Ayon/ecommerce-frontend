@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Wishlist — ShopX</title>
+  <meta name="description" content="Your saved products wishlist.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">My Wishlist</h1>
+      <p class="page-subtitle">Products you've saved for later.</p>
+    </div>
+
+    <div id="loading" class="loading-state"><span class="spinner"></span> Loading wishlist...</div>
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <!-- Wishlist grid -->
+    <div id="wishlist-grid" class="grid-4 hidden"></div>
+
+    <!-- Empty state -->
+    <div id="empty" class="empty-state hidden">
+      <div class="empty-state-icon">♡</div>
+      <h3>Your wishlist is empty</h3>
+      <p>Browse products and click the ♡ button to save them here.</p>
+      <a href="index.html" class="btn btn-primary">Browse Products</a>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  requireAuth();
+
+  let wishlistItems = [];
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('wishlist');
+    await loadWishlist();
+  });
+
+  async function loadWishlist() {
+    const res = await apiGetWishlist();
+    document.getElementById('loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('error').textContent = 'Failed to load wishlist. Please refresh.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    wishlistItems = res.data || [];
+
+    if (!wishlistItems.length) {
+      document.getElementById('empty').classList.remove('hidden');
+      return;
+    }
+
+    renderWishlist();
+  }
+
+  function renderWishlist() {
+    const grid = document.getElementById('wishlist-grid');
+    grid.classList.remove('hidden');
+    grid.style.display = 'grid';
+
+    grid.innerHTML = wishlistItems.map(item => {
+      const outOfStock = item.stock <= 0;
+      return `
+        <div class="product-card" id="wish-card-${item.product_id}">
+          <a href="product.html?id=${item.product_id}" style="display:contents;">
+            ${item.image_url
+              ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="product-card-img" loading="lazy">`
+              : `<div class="product-card-img-placeholder">🛍️</div>`
+            }
+          </a>
+          <div class="product-card-body">
+            <a href="product.html?id=${item.product_id}" style="text-decoration:none;">
+              <div class="product-card-name">${escapeHtml(item.name)}</div>
+            </a>
+            <div class="product-card-price">${formatCurrency(item.price)}</div>
+            <div class="product-card-stock ${outOfStock ? 'out' : ''}">
+              ${outOfStock ? 'Out of stock' : `${item.stock} in stock`}
+            </div>
+            <div style="font-size:var(--text-xs); color:var(--text-muted); margin-bottom: var(--space-4);">
+              Added ${formatDate(item.created_at)}
+            </div>
+
+            <div class="product-card-actions">
+              <!-- Move to Cart: adds to cart, then removes from wishlist -->
+              <button
+                class="btn btn-primary btn-sm"
+                style="flex:1;"
+                onclick="moveToCart(${item.product_id})"
+                ${outOfStock ? 'disabled' : ''}
+                id="move-btn-${item.product_id}"
+              >
+                ${outOfStock ? 'Out of Stock' : '→ Move to Cart'}
+              </button>
+
+              <!-- Remove from wishlist -->
+              <button
+                class="btn btn-ghost btn-sm text-danger"
+                onclick="removeFromWishlist(${item.product_id})"
+                title="Remove from wishlist"
+              >
+                🗑
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // ── Move to cart ──────────────────────────────────────────────
+  async function moveToCart(productId) {
+    const btn = document.getElementById(`move-btn-${productId}`);
+    setBtnLoading(btn, 'Adding...');
+
+    // Add to cart first
+    const cartRes = await apiAddToCart(productId, 1);
+
+    if (!cartRes.ok) {
+      resetBtn(btn);
+      showToast(cartRes.data?.detail || 'Could not add to cart.', 'error');
+      return;
+    }
+
+    // Then remove from wishlist
+    await apiRemoveFromWishlist(productId);
+
+    // Remove card from DOM
+    document.getElementById(`wish-card-${productId}`)?.remove();
+    wishlistItems = wishlistItems.filter(i => i.product_id !== productId);
+
+    // Show empty state if last item was removed
+    if (!wishlistItems.length) {
+      document.getElementById('wishlist-grid').style.display = 'none';
+      document.getElementById('empty').classList.remove('hidden');
+    }
+
+    showToast('Moved to cart!', 'success');
+  }
+
+  // ── Remove from wishlist ──────────────────────────────────────
+  async function removeFromWishlist(productId) {
+    const res = await apiRemoveFromWishlist(productId);
+    if (res.ok) {
+      document.getElementById(`wish-card-${productId}`)?.remove();
+      wishlistItems = wishlistItems.filter(i => i.product_id !== productId);
+
+      if (!wishlistItems.length) {
+        document.getElementById('wishlist-grid').style.display = 'none';
+        document.getElementById('empty').classList.remove('hidden');
+      }
+      showToast('Removed from wishlist.', 'info');
+    } else {
+      showToast('Could not remove item.', 'error');
+    }
+  }
+</script>
+
+</body>
+</html>

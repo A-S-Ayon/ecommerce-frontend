@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShopX — Browse Products</title>
+  <meta name="description" content="Browse our full catalog of products. Filter by category and find what you need.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Navigation bar placeholder — filled by renderNav() -->
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <!-- Page header -->
+    <div class="page-header flex justify-between items-center flex-wrap gap-4">
+      <div>
+        <h1 class="page-title">Browse Products</h1>
+        <p class="page-subtitle" id="result-count">Loading products...</p>
+      </div>
+    </div>
+
+    <!-- ── Filters bar ───────────────────────────────────────── -->
+    <div class="filters-bar">
+
+      <!-- Search input -->
+      <div class="search-bar" style="flex:1; min-width:200px;">
+        <span class="search-icon">🔍</span>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Search products..."
+          aria-label="Search products"
+          oninput="filterProducts()"
+        >
+      </div>
+
+      <!-- Category filter dropdown -->
+      <select
+        id="category-filter"
+        class="form-select"
+        style="width: auto; min-width:160px;"
+        onchange="filterProducts()"
+        aria-label="Filter by category"
+      >
+        <option value="">All Categories</option>
+        <!-- Options injected by loadCategories() -->
+      </select>
+
+    </div>
+
+    <!-- ── Loading state ─────────────────────────────────────── -->
+    <div id="loading" class="loading-state">
+      <span class="spinner"></span> Loading products...
+    </div>
+
+    <!-- ── Error state ───────────────────────────────────────── -->
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <!-- ── Product grid ──────────────────────────────────────── -->
+    <div id="product-grid" class="grid-4" style="display:none;"></div>
+
+    <!-- ── Empty state ───────────────────────────────────────── -->
+    <div id="empty" class="empty-state hidden">
+      <div class="empty-state-icon">📦</div>
+      <h3>No products found</h3>
+      <p>Try adjusting your search or category filter.</p>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // ── State ──────────────────────────────────────────────────────
+  let allProducts = [];   // Full list from the API
+  let wishlistIds = new Set(); // IDs of wishlisted products
+
+  // ── On page load ───────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('home'); // Render the navbar, mark "Products" as active
+    await Promise.all([loadCategories(), loadProducts(), loadWishlist()]);
+  });
+
+  // ── Load categories into the dropdown ─────────────────────────
+  async function loadCategories() {
+    const res = await apiGetCategories();
+    if (!res.ok) return;
+
+    const select = document.getElementById('category-filter');
+    (res.data || []).forEach(cat => {
+      const opt = document.createElement('option');
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      select.appendChild(opt);
+    });
+  }
+
+  // ── Load all products ──────────────────────────────────────────
+  async function loadProducts() {
+    document.getElementById('loading').style.display = 'flex';
+    document.getElementById('product-grid').style.display = 'none';
+    document.getElementById('error').classList.add('hidden');
+
+    const res = await apiGetProducts();
+
+    document.getElementById('loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('error').textContent = 'Failed to load products. Please refresh.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    allProducts = res.data || [];
+    renderProductGrid(allProducts);
+  }
+
+  // ── Load user's wishlist (so we can highlight hearts) ──────────
+  async function loadWishlist() {
+    if (!isLoggedIn()) return;
+    const res = await apiGetWishlist();
+    if (res.ok && res.data) {
+      wishlistIds = new Set(res.data.map(item => item.product_id));
+    }
+  }
+
+  // ── Filter logic: runs on every search/category change ────────
+  function filterProducts() {
+    const search   = document.getElementById('search-input').value.toLowerCase().trim();
+    const catId    = document.getElementById('category-filter').value;
+
+    const filtered = allProducts.filter(p => {
+      const matchSearch = !search || p.name.toLowerCase().includes(search)
+                                  || (p.description || '').toLowerCase().includes(search);
+      const matchCat    = !catId  || String(p.category_id) === catId;
+      return matchSearch && matchCat;
+    });
+
+    renderProductGrid(filtered);
+  }
+
+  // ── Render the product grid ────────────────────────────────────
+  function renderProductGrid(products) {
+    const grid  = document.getElementById('product-grid');
+    const empty = document.getElementById('empty');
+    const count = document.getElementById('result-count');
+
+    count.textContent = `${products.length} product${products.length !== 1 ? 's' : ''} found`;
+
+    if (products.length === 0) {
+      grid.style.display  = 'none';
+      empty.classList.remove('hidden');
+      return;
+    }
+
+    grid.style.display = 'grid'; // re-enable grid layout
+    empty.classList.add('hidden');
+
+    grid.innerHTML = products.map(p => productCardHTML(p)).join('');
+  }
+
+  // ── Build HTML for a single product card ──────────────────────
+  function productCardHTML(p) {
+    const inWishlist   = wishlistIds.has(p.id);
+    const outOfStock   = p.stock <= 0;
+    const lowStock     = p.stock > 0 && p.stock <= 5;
+    const stockClass   = outOfStock ? 'out' : lowStock ? 'low' : '';
+    const stockText    = outOfStock ? 'Out of stock'
+                       : lowStock   ? `Only ${p.stock} left!`
+                       :              `${p.stock} in stock`;
+
+    return `
+      <div class="product-card">
+        <!-- Clicking the image/name navigates to product detail -->
+        <a href="product.html?id=${p.id}" style="display:contents;">
+          ${p.image_url
+            ? `<img src="${escapeHtml(p.image_url)}" alt="${escapeHtml(p.name)}" class="product-card-img" loading="lazy" onerror="this.outerHTML='<div class=\\'product-card-img-placeholder\\'>🛍️</div>'">`
+            : `<div class="product-card-img-placeholder">🛍️</div>`
+          }
+        </a>
+        <div class="product-card-body">
+          <div class="product-card-category">${escapeHtml(p.category_name || '')}</div>
+          <a href="product.html?id=${p.id}" style="text-decoration:none;">
+            <div class="product-card-name">${escapeHtml(p.name)}</div>
+          </a>
+          <div class="product-card-price">${formatCurrency(p.price)}</div>
+          <div class="product-card-stock ${stockClass}">${stockText}</div>
+
+          <div class="product-card-actions">
+            <!-- Add to cart button -->
+            <button
+              class="btn btn-primary btn-sm"
+              style="flex:1;"
+              onclick="addToCart(${p.id}, event)"
+              ${outOfStock ? 'disabled' : ''}
+              id="cart-btn-${p.id}"
+            >
+              ${outOfStock ? 'Out of Stock' : '+ Add to Cart'}
+            </button>
+
+            <!-- Wishlist heart button -->
+            <button
+              class="btn-wishlist ${inWishlist ? 'active' : ''}"
+              onclick="toggleWishlist(${p.id}, event)"
+              title="${inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}"
+              id="wish-btn-${p.id}"
+            >
+              ${inWishlist ? '♥' : '♡'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ── Add to cart ────────────────────────────────────────────────
+  async function addToCart(productId, event) {
+    event.preventDefault();
+    if (!isLoggedIn()) { window.location.href = 'login.html'; return; }
+
+    const btn = document.getElementById(`cart-btn-${productId}`);
+    const orig = btn.textContent;
+    btn.textContent = '...';
+    btn.disabled = true;
+
+    const res = await apiAddToCart(productId, 1);
+
+    btn.textContent = orig;
+    btn.disabled = false;
+
+    if (res.ok) {
+      showToast('Added to cart!', 'success');
+    } else {
+      const msg = res.data?.detail || 'Could not add to cart.';
+      showToast(msg, 'error');
+    }
+  }
+
+  // ── Toggle wishlist ────────────────────────────────────────────
+  async function toggleWishlist(productId, event) {
+    event.preventDefault();
+    if (!isLoggedIn()) { window.location.href = 'login.html'; return; }
+
+    const btn = document.getElementById(`wish-btn-${productId}`);
+    const inWishlist = wishlistIds.has(productId);
+
+    if (inWishlist) {
+      const res = await apiRemoveFromWishlist(productId);
+      if (res.ok) {
+        wishlistIds.delete(productId);
+        btn.classList.remove('active');
+        btn.innerHTML = '♡';
+        btn.title = 'Add to wishlist';
+        showToast('Removed from wishlist', 'info');
+      }
+    } else {
+      const res = await apiAddToWishlist(productId);
+      if (res.ok) {
+        wishlistIds.add(productId);
+        btn.classList.add('active');
+        btn.innerHTML = '♥';
+        btn.title = 'Remove from wishlist';
+        showToast('Added to wishlist!', 'success');
+      } else {
+        showToast(res.data?.detail || 'Could not update wishlist.', 'error');
+      }
+    }
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Wallet — ShopX</title>
+  <meta name="description" content="View your wallet balance and transaction history.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">My Wallet</h1>
+      <p class="page-subtitle">Your balance and transaction history.</p>
+    </div>
+
+    <div id="loading" class="loading-state"><span class="spinner"></span> Loading wallet...</div>
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <div id="wallet-content" class="hidden">
+
+      <!-- Balance display card -->
+      <div class="wallet-balance-card">
+        <div class="wallet-balance-label">Available Balance</div>
+        <div class="wallet-balance-amount" id="balance-display">
+          <span>$</span><span id="balance-value">0.00</span>
+        </div>
+        <div class="text-muted" style="font-size: var(--text-sm);">
+          Used automatically at checkout
+        </div>
+      </div>
+
+      <!-- Transaction history -->
+      <h2 class="section-title">Transaction History</h2>
+
+      <div id="tx-loading" class="loading-state"><span class="spinner"></span> Loading transactions...</div>
+
+      <!-- Transactions table -->
+      <div id="tx-table-wrapper" class="table-wrapper hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="tx-body"></tbody>
+        </table>
+      </div>
+
+      <div id="tx-empty" class="empty-state hidden">
+        <div class="empty-state-icon">📋</div>
+        <h3>No transactions yet</h3>
+        <p>Your wallet activity will appear here.</p>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  requireAuth();
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('wallet');
+
+    // Load wallet and transactions concurrently
+    const [walletRes, txRes] = await Promise.all([apiGetWallet(), apiGetTransactions()]);
+
+    document.getElementById('loading').style.display = 'none';
+
+    if (!walletRes.ok) {
+      document.getElementById('error').textContent = 'Failed to load wallet. Please refresh.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    // Display balance
+    const balance = walletRes.data?.balance ?? 0;
+    document.getElementById('balance-value').textContent = balance.toFixed(2);
+    document.getElementById('wallet-content').classList.remove('hidden');
+
+    // Display transactions
+    document.getElementById('tx-loading').style.display = 'none';
+
+    if (!txRes.ok || !txRes.data?.length) {
+      document.getElementById('tx-empty').classList.remove('hidden');
+      return;
+    }
+
+    const transactions = txRes.data;
+
+    // Sort newest first
+    transactions.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    document.getElementById('tx-body').innerHTML = transactions.map((tx, index) => {
+      // "credit" transactions are green (positive), everything else is red/negative
+      const isCredit = tx.type?.toLowerCase() === 'credit' || tx.amount > 0;
+      const amountClass  = isCredit ? 'text-success' : 'text-danger';
+      const amountPrefix = isCredit ? '+' : '';
+
+      return `
+        <tr>
+          <td class="text-muted">${transactions.length - index}</td>
+          <td>
+            <span class="badge ${isCredit ? 'badge-success' : 'badge-danger'}">
+              ${escapeHtml(tx.type || 'unknown')}
+            </span>
+          </td>
+          <td class="${amountClass} font-bold">
+            ${amountPrefix}${formatCurrency(Math.abs(tx.amount))}
+          </td>
+          <td class="text-muted">${formatDate(tx.created_at)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    document.getElementById('tx-table-wrapper').classList.remove('hidden');
+  });
+</script>
+
+</body>
+</html>

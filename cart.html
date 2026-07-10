@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Cart — ShopX</title>
+  <meta name="description" content="Review items in your cart and proceed to checkout.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav id="main-nav"></nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <div class="page-header">
+      <h1 class="page-title">My Cart</h1>
+    </div>
+
+    <!-- Loading / error -->
+    <div id="loading" class="loading-state"><span class="spinner"></span> Loading cart...</div>
+    <div id="error" class="alert alert-error hidden"></div>
+
+    <!-- Cart content: two-column layout (items + summary) -->
+    <div id="cart-content" class="hidden" style="display:grid; grid-template-columns: 1fr 340px; gap: var(--space-8); align-items:start;">
+
+      <!-- Left: cart items list -->
+      <div class="card" style="padding: var(--space-6);">
+        <h2 style="font-size:var(--text-xl); font-weight:700; margin-bottom: var(--space-6);">
+          Items <span id="item-count" class="text-muted" style="font-size:var(--text-sm); font-weight:400;"></span>
+        </h2>
+        <div id="cart-items-list"></div>
+      </div>
+
+      <!-- Right: order summary + checkout button -->
+      <div>
+        <div class="summary-box">
+          <h2 style="font-size:var(--text-xl); font-weight:700; margin-bottom: var(--space-4);">Summary</h2>
+
+          <div id="summary-items"></div>
+
+          <div class="summary-row summary-total">
+            <span>Total</span>
+            <span id="cart-total" class="text-accent"></span>
+          </div>
+
+          <button
+            class="btn btn-primary btn-full btn-lg mt-4"
+            onclick="window.location.href='checkout.html'"
+          >
+            Proceed to Checkout →
+          </button>
+
+          <a href="index.html" class="btn btn-ghost btn-full mt-2">
+            Continue Shopping
+          </a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Empty state -->
+    <div id="empty" class="empty-state hidden">
+      <div class="empty-state-icon">🛒</div>
+      <h3>Your cart is empty</h3>
+      <p>Browse our products and add something you like!</p>
+      <a href="index.html" class="btn btn-primary">Browse Products</a>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  requireAuth(); // Redirect to login if not logged in
+
+  let cartItems = [];
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderNav('cart');
+    await loadCart();
+  });
+
+  async function loadCart() {
+    const res = await apiGetCart();
+
+    document.getElementById('loading').style.display = 'none';
+
+    if (!res.ok) {
+      document.getElementById('error').textContent = 'Failed to load cart. Please refresh.';
+      document.getElementById('error').classList.remove('hidden');
+      return;
+    }
+
+    cartItems = res.data || [];
+
+    if (cartItems.length === 0) {
+      document.getElementById('empty').classList.remove('hidden');
+      return;
+    }
+
+    renderCart();
+  }
+
+  function renderCart() {
+    const content = document.getElementById('cart-content');
+    content.style.display = 'grid';
+    content.classList.remove('hidden');
+
+    document.getElementById('item-count').textContent = `(${cartItems.length})`;
+
+    // Render each cart item
+    document.getElementById('cart-items-list').innerHTML = cartItems.map(item => `
+      <div class="cart-item" id="cart-row-${item.product_id}">
+
+        <!-- Product image placeholder -->
+        <div class="cart-item-img-placeholder">🛍️</div>
+
+        <div class="cart-item-info">
+          <a href="product.html?id=${item.product_id}" class="cart-item-name">${escapeHtml(item.name)}</a>
+          <div class="cart-item-price">${formatCurrency(item.price)} each</div>
+          <div class="text-muted" style="font-size:var(--text-xs);">${item.stock} in stock</div>
+        </div>
+
+        <div class="cart-item-controls">
+          <!-- Quantity stepper -->
+          <div class="qty-stepper">
+            <button onclick="changeQty(${item.product_id}, -1)">−</button>
+            <input
+              type="number"
+              id="qty-${item.product_id}"
+              value="${item.quantity}"
+              min="1"
+              max="${item.stock}"
+              onchange="changeQtyDirect(${item.product_id})"
+            >
+            <button onclick="changeQty(${item.product_id}, 1)">+</button>
+          </div>
+
+          <!-- Line total -->
+          <div class="cart-item-total" id="total-${item.product_id}">
+            ${formatCurrency(item.line_total)}
+          </div>
+
+          <!-- Remove button -->
+          <button
+            class="btn btn-ghost btn-sm text-danger"
+            onclick="removeItem(${item.product_id})"
+            title="Remove item"
+          >
+            🗑
+          </button>
+        </div>
+
+      </div>
+    `).join('');
+
+    renderSummary();
+  }
+
+  function renderSummary() {
+    // Order summary: one line per item
+    document.getElementById('summary-items').innerHTML = cartItems.map(item => `
+      <div class="summary-row">
+        <span>${escapeHtml(item.name)} × ${item.quantity}</span>
+        <span>${formatCurrency(item.line_total)}</span>
+      </div>
+    `).join('');
+
+    // Grand total
+    const total = cartItems.reduce((sum, i) => sum + i.line_total, 0);
+    document.getElementById('cart-total').textContent = formatCurrency(total);
+  }
+
+  // ── Update quantity via +/- buttons ──────────────────────────
+  async function changeQty(productId, delta) {
+    const input = document.getElementById(`qty-${productId}`);
+    const item  = cartItems.find(i => i.product_id === productId);
+    if (!item) return;
+
+    const newQty = Math.max(1, Math.min(item.stock, item.quantity + delta));
+    if (newQty === item.quantity) return; // no change
+
+    await updateItemQty(productId, newQty);
+  }
+
+  // ── Update quantity via direct input change ───────────────────
+  async function changeQtyDirect(productId) {
+    const input  = document.getElementById(`qty-${productId}`);
+    const item   = cartItems.find(i => i.product_id === productId);
+    if (!item) return;
+
+    let newQty = parseInt(input.value) || 1;
+    newQty = Math.max(1, Math.min(item.stock, newQty));
+    input.value = newQty;
+
+    if (newQty === item.quantity) return;
+    await updateItemQty(productId, newQty);
+  }
+
+  async function updateItemQty(productId, newQty) {
+    const res = await apiUpdateCartItem(productId, newQty);
+    if (res.ok) {
+      // Update local state
+      const item    = cartItems.find(i => i.product_id === productId);
+      item.quantity = newQty;
+      item.line_total = item.price * newQty;
+
+      // Update the displayed total for this row
+      document.getElementById(`qty-${productId}`).value = newQty;
+      document.getElementById(`total-${productId}`).textContent = formatCurrency(item.line_total);
+      renderSummary();
+    } else {
+      showToast('Failed to update quantity.', 'error');
+    }
+  }
+
+  // ── Remove item from cart ─────────────────────────────────────
+  async function removeItem(productId) {
+    const res = await apiRemoveFromCart(productId);
+    if (res.ok) {
+      // Remove from local state
+      cartItems = cartItems.filter(i => i.product_id !== productId);
+      // Remove the row from the DOM
+      document.getElementById(`cart-row-${productId}`)?.remove();
+
+      if (cartItems.length === 0) {
+        // Show empty state
+        document.getElementById('cart-content').style.display = 'none';
+        document.getElementById('empty').classList.remove('hidden');
+      } else {
+        document.getElementById('item-count').textContent = `(${cartItems.length})`;
+        renderSummary();
+      }
+      showToast('Item removed.', 'info');
+    } else {
+      showToast('Could not remove item.', 'error');
+    }
+  }
+</script>
+
+<!-- Responsive: stack columns on mobile -->
+<style>
+  @media (max-width: 768px) {
+    #cart-content { grid-template-columns: 1fr !important; }
+  }
+</style>
+
+</body>
+</html>

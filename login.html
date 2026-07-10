@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log In — ShopX</title>
+  <meta name="description" content="Log in to your ShopX account.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="auth-page">
+  <div class="auth-card">
+
+    <div class="auth-logo">
+      <h1>Shop<span>X</span></h1>
+      <p>Welcome back</p>
+    </div>
+
+    <div id="alert" class="alert" role="alert"></div>
+
+    <!-- Login form -->
+    <form id="login-form" novalidate>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email Address</label>
+        <input
+          id="email"
+          type="email"
+          class="form-input"
+          placeholder="jane@example.com"
+          required
+          autocomplete="email"
+        >
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input
+          id="password"
+          type="password"
+          class="form-input"
+          placeholder="Your password"
+          required
+          autocomplete="current-password"
+        >
+        <!-- Forgot password link -->
+        <a href="forgot-password.html" style="font-size: var(--text-xs); color: var(--text-muted); text-align: right; display:block; margin-top: 4px;">
+          Forgot password?
+        </a>
+      </div>
+
+      <button id="login-btn" type="submit" class="btn btn-primary btn-full btn-lg">
+        Log In
+      </button>
+
+    </form>
+
+    <!-- 
+      "Unverified" section — hidden by default.
+      Shown when the backend returns 403 (email not verified).
+    -->
+    <div id="unverified-section" class="hidden mt-4">
+      <div class="alert alert-warning show">
+        ⚠️ Your email is not verified yet. Please check your inbox for a verification code.
+      </div>
+      <button class="btn btn-ghost btn-full mt-2" onclick="goToVerify()">
+        Enter verification code
+      </button>
+      <button class="btn btn-ghost btn-full mt-2" onclick="resendVerification()">
+        Resend verification email
+      </button>
+    </div>
+
+    <div class="auth-footer">
+      Don't have an account? <a href="signup.html">Sign up</a>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  // Redirect away if already logged in
+  requireGuest();
+
+  const alertEl   = document.getElementById('alert');
+  const emailInput = document.getElementById('email');
+
+  // ── Login handler ────────────────────────────────────────────
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert(alertEl);
+    document.getElementById('unverified-section').classList.add('hidden');
+
+    const email    = emailInput.value.trim();
+    const password = document.getElementById('password').value;
+
+    if (!email || !password) {
+      showAlert(alertEl, 'Please fill in both fields.');
+      return;
+    }
+
+    const btn = document.getElementById('login-btn');
+    setBtnLoading(btn, 'Logging in...');
+
+    const res = await apiLogin(email, password);
+
+    resetBtn(btn);
+
+    if (res.ok && res.data?.access_token) {
+      // Store JWT
+      setToken(res.data.access_token);
+
+      // Fetch role & user_id and cache them
+      await fetchAndStoreUserInfo();
+
+      showAlert(alertEl, 'Login successful! Redirecting...', 'success');
+
+      // Check for a redirect parameter (set by requireAuth())
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get('redirect');
+      setTimeout(() => {
+        window.location.href = redirect ? decodeURIComponent(redirect) : 'index.html';
+      }, 1000);
+
+    } else if (res.status === 403) {
+      // 403 means the account exists but email isn't verified yet
+      document.getElementById('unverified-section').classList.remove('hidden');
+      // Save email so verify/resend pages can use it
+      localStorage.setItem('pending_email', email);
+    } else {
+      const msg = res.data?.detail || res.data?.message || 'Login failed. Check your credentials.';
+      showAlert(alertEl, msg);
+    }
+  });
+
+  // Redirect to the verification page with email pre-filled
+  function goToVerify() {
+    window.location.href = 'verify.html';
+  }
+
+  // Resend the verification code without leaving this page
+  async function resendVerification() {
+    const email = emailInput.value.trim();
+    if (!email) {
+      showAlert(alertEl, 'Please enter your email address.');
+      return;
+    }
+
+    const res = await apiResendCode(email);
+
+    if (res.ok) {
+      showAlert(alertEl, 'Verification code resent! Check your inbox.', 'success');
+    } else {
+      const msg = res.data?.detail || 'Could not resend. Try again.';
+      showAlert(alertEl, msg);
+    }
+  }
+</script>
+
+</body>
+</html>
