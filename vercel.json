@@ -1,0 +1,23 @@
+{
+  "rewrites": [
+    { "source": "/auth/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/auth/:path*" },
+    { "source": "/products/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/products/:path*" },
+    { "source": "/products", "destination": "https://e-commerce-management-lhdp.onrender.com/products" },
+    { "source": "/categories", "destination": "https://e-commerce-management-lhdp.onrender.com/categories" },
+    { "source": "/cart/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/cart/:path*" },
+    { "source": "/cart", "destination": "https://e-commerce-management-lhdp.onrender.com/cart" },
+    { "source": "/orders/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/orders/:path*" },
+    { "source": "/orders", "destination": "https://e-commerce-management-lhdp.onrender.com/orders" },
+    { "source": "/wallet/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/wallet/:path*" },
+    { "source": "/wallet", "destination": "https://e-commerce-management-lhdp.onrender.com/wallet" },
+    { "source": "/addresses/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/addresses/:path*" },
+    { "source": "/addresses", "destination": "https://e-commerce-management-lhdp.onrender.com/addresses" },
+    { "source": "/reviews/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/reviews/:path*" },
+    { "source": "/wishlist/:path*", "destination": "https://e-commerce-management-lhdp.onrender.com/wishlist/:path*" },
+    { "source": "/wishlist", "destination": "https://e-commerce-management-lhdp.onrender.com/wishlist" }
+  ],
+  "routes": [
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ]
+}
